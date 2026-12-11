@@ -82,3 +82,9 @@ Six tests cover binary/text/empty-directory recovery, overwrite protection, recu
 ## What this demonstrates
 
 Recovery-oriented operations, content verification, structured archive validation, conservative filesystem writes, exit codes and logs, and systemd scheduling configuration. It is a portfolio tool, not a replacement for mature production backup software.
+
+## Commercial Licensing
+
+Original proprietary material is reserved to Jason Paul Edwards. Commercial use, redistribution, resale and white-label licensing require prior written authorization and agreed licensing fees, except where existing licenses, applicable law or GitHub terms permit otherwise. Third-party materials retain their respective licenses.
+
+For pricing and licensing inquiries, visit [jasonpauledwards.com](https://jasonpauledwards.com/). See [LICENSE](LICENSE) for applicable terms.
