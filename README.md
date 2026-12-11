@@ -3,6 +3,15 @@
 ![backup-restore-toolkit project banner](docs/project-banner.webp)
 
 A small Linux file-backup CLI with SHA-256 manifests, verified archives, isolated restores, logging, and optional systemd scheduling.
+## Contents
+
+- [Try a complete recovery](#try-a-complete-recovery)
+- [Workflow](#workflow)
+- [Logs and limits](#logs-and-limits)
+- [Optional daily user timer](#optional-daily-user-timer)
+- [Validation](#validation)
+- [What this demonstrates](#what-this-demonstrates)
+
 ## Try a complete recovery
 
 Requires Linux and Python 3.11 or newer. No third-party Python packages are needed.
