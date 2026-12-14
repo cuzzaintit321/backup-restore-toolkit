@@ -144,6 +144,14 @@ def verify(path, max_bytes=10 * 1024**3):
     return manifest
 
 
+def list_contents(path, max_bytes=10 * 1024**3):
+    """Return a verified manifest without extracting or modifying the archive."""
+    manifest = verify(path, max_bytes=max_bytes)
+    files = [{'path': name, 'bytes': record['size']}
+             for name, record in sorted(manifest['files'].items())]
+    return {'files': files, 'directories': sorted(manifest['directories'])}
+
+
 def restore(path, target, max_bytes=10 * 1024**3):
     # Do not resolve the final path: a dangling symlink must count as existing.
     target = Path(os.path.abspath(target))
@@ -180,7 +188,7 @@ def main():
     p = commands.add_parser('create')
     p.add_argument('source')
     p.add_argument('destination')
-    for action in ('verify', 'restore'):
+    for action in ('verify', 'restore', 'list'):
         p = commands.add_parser(action)
         p.add_argument('archive')
         if action == 'restore':
@@ -197,6 +205,8 @@ def main():
             print(create(args.source, args.destination))
         elif args.action == 'verify':
             verify(args.archive, args.max_gib * 1024**3)
+        elif args.action == 'list':
+            print(json.dumps(list_contents(args.archive, args.max_gib * 1024**3), indent=2))
         else:
             restore(args.archive, args.target, args.max_gib * 1024**3)
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError) as error:

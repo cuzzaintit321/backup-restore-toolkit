@@ -65,6 +65,27 @@ class BackupTests(unittest.TestCase):
             backup.restore(path, self.root / 'restored')
         self.assertFalse((self.root / 'escape').exists())
 
+    def test_list_verified_archive_without_extracting(self):
+        archive = backup.create(self.source, self.root / 'archives')
+        listing = backup.list_contents(archive)
+        self.assertEqual([item['path'] for item in listing['files']],
+                         ['binary.bin', 'nested/hello.txt'])
+        self.assertEqual(listing['files'][0]['bytes'], 256)
+        self.assertIn('empty', listing['directories'])
+        self.assertFalse((self.root / 'restored').exists())
+
+    def test_list_rejects_modified_contents(self):
+        good = backup.create(self.source, self.root / 'archives')
+        bad = self.root / 'bad-list.tar.gz'
+        with tarfile.open(good) as src, tarfile.open(bad, 'w:gz') as dst:
+            for member in src.getmembers():
+                stream = src.extractfile(member) if member.isfile() else None
+                if member.name == 'data/binary.bin':
+                    stream = io.BytesIO(b'z' * member.size)
+                dst.addfile(member, stream)
+        with self.assertRaisesRegex(ValueError, 'Checksum'):
+            backup.list_contents(bad)
+
     def test_expansion_limit(self):
         archive = backup.create(self.source, self.root / 'archives')
         with self.assertRaisesRegex(ValueError, 'limit'):
