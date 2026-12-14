@@ -43,9 +43,12 @@ def create(source, destination):
     fd, temporary = tempfile.mkstemp(prefix='.backup-', dir=destination)
     os.close(fd)
     manifest = {'version': 1, 'created_at': datetime.now(timezone.utc).isoformat(), 'files': {}, 'directories': []}
+    def walk_error(error):
+        raise error
+
     try:
         with tarfile.open(temporary, 'w:gz') as archive:
-            for parent, dirs, files in os.walk(source, followlinks=False):
+            for parent, dirs, files in os.walk(source, followlinks=False, onerror=walk_error):
                 dirs.sort()
                 files.sort()
                 for directory in list(dirs):
@@ -90,7 +93,14 @@ def create(source, destination):
             archive.addfile(info, io.BytesIO(data))
         # Verify the written bytes before making the archive visible as complete.
         verify(temporary)
-        os.replace(temporary, final)
+        with open(temporary, 'rb') as stream:
+            os.fsync(stream.fileno())
+        os.link(temporary, final)
+        directory_fd = os.open(destination, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
         LOG.info('Backup created: %s (%d files)', final, len(manifest['files']))
         return final
     finally:
