@@ -26,6 +26,7 @@ Copy the archive path printed by the command, then use it below:
 
 ```bash
 python3 backup.py verify demo/archives/BACKUP_FILENAME.tar.gz
+python3 backup.py list demo/archives/BACKUP_FILENAME.tar.gz
 python3 backup.py restore demo/archives/BACKUP_FILENAME.tar.gz demo/restored
 diff -r demo/source demo/restored
 ```
@@ -41,6 +42,10 @@ The restore target must not exist. The original directory is never overwritten. 
 5. Restore into a private staging directory, then rename it into a new destination only after successful verification and copying.
 
 Backups use a timestamp plus random suffix. A failed backup removes its temporary archive and exits nonzero; a failed restore removes its staging directory. SHA-256 detects accidental corruption; it does **not** authenticate an archive against a malicious author who can also change the manifest.
+
+## Inspect an archive safely
+
+Use `python3 backup.py list ARCHIVE.tar.gz` to see verified file paths, sizes and directory names as JSON without extracting anything. The command checks the SHA-256 manifest and configured size limit before printing contents, and refuses corrupted archives. It does not expose file content.
 
 ## Logs and limits
 
@@ -77,7 +82,7 @@ This does not install or start a timer automatically. User timers require a runn
 python3 -m unittest discover -s tests -v
 ```
 
-Six tests cover binary/text/empty-directory recovery, overwrite protection, recursive backup prevention, symlink skipping, corrupted data rejection, path traversal rejection, and archive expansion limits. The systemd timer remains untested on a real systemd user manager.
+Eight tests cover binary/text/empty-directory recovery, overwrite protection, recursive backup prevention, symlink skipping, corrupted data rejection, path traversal rejection, and archive expansion limits. The systemd timer remains untested on a real systemd user manager.
 
 ## What this demonstrates
 
