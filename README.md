@@ -1,8 +1,20 @@
 # Backup & Restore Toolkit
 
+[![Automated checks](https://github.com/cuzzaintit321/backup-restore-toolkit/actions/workflows/checks.yml/badge.svg)](https://github.com/cuzzaintit321/backup-restore-toolkit/actions/workflows/checks.yml)
+
 ![backup-restore-toolkit project banner](docs/project-banner.webp)
 
 A small Linux file-backup CLI with SHA-256 manifests, verified archives, isolated restores, logging, and optional systemd scheduling.
+## Engineering overview
+
+A recovery-oriented backup implementation that treats archive verification and restoration as separate operations. SHA-256 manifests provide byte-level evidence, while isolated restoration prevents a backup drill from overwriting the source tree.
+
+**Source map**
+
+- [`backup.py`](backup.py) — Backup, verification and restore CLI.
+- [`systemd`](systemd) — Optional scheduled operation.
+- [`tests`](tests) — Recovery and integrity fixtures.
+
 ## Contents
 
 - [Try a complete recovery](#try-a-complete-recovery)
