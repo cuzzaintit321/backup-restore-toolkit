@@ -1,20 +1,35 @@
 # Backup & Restore Toolkit
 
+[![Checks](https://github.com/cuzzaintit321/backup-restore-toolkit/actions/workflows/checks.yml/badge.svg)](https://github.com/cuzzaintit321/backup-restore-toolkit/actions/workflows/checks.yml)
+
 ![backup-restore-toolkit project banner](docs/project-banner.webp)
 
-A small Linux file-backup CLI with SHA-256 manifests, verified archives, isolated restores, logging, and optional systemd scheduling.
+A small Linux file-backup CLI with SHA-256 manifests, verified archives, isolated restores, structured logging, and optional hardened systemd scheduling.
+
 ## Contents
 
+- [Requirements and installation](#requirements-and-installation)
 - [Try a complete recovery](#try-a-complete-recovery)
 - [Workflow](#workflow)
-- [Logs and limits](#logs-and-limits)
+- [Inspect an archive safely](#inspect-an-archive-safely)
+- [CLI options, logs, and limits](#cli-options-logs-and-limits)
 - [Optional daily user timer](#optional-daily-user-timer)
-- [Validation](#validation)
+- [Architecture](#architecture)
+- [Validation and backup verification](#validation-and-backup-verification)
 - [What this demonstrates](#what-this-demonstrates)
+- [Commercial Licensing](#commercial-licensing)
+
+## Requirements and installation
+
+Requires Linux and Python 3.11 or newer. Only the Python standard library is required at runtime — no third-party Python packages are needed.
+
+```bash
+git clone https://github.com/cuzzaintit321/backup-restore-toolkit.git
+cd backup-restore-toolkit
+python3 backup.py --version
+```
 
 ## Try a complete recovery
-
-Requires Linux and Python 3.11 or newer. No third-party Python packages are needed.
 
 ```bash
 mkdir -p demo/source
@@ -31,42 +46,44 @@ python3 backup.py restore demo/archives/BACKUP_FILENAME.tar.gz demo/restored
 diff -r demo/source demo/restored
 ```
 
-The restore target must not exist. The original directory is never overwritten. `diff` should produce no output and exit successfully for this example.
+The restore target must not exist (including as a dangling symlink). The original directory is never overwritten. `diff` should produce no output and exit successfully for this example.
 
 ## Workflow
 
-1. Read regular files and directory names from the chosen source; skip symbolic links with a warning.
-2. Write a compressed tar archive and a JSON manifest of file sizes and SHA-256 checksums.
-3. Verify the completed archive before atomically publishing it under its final backup name.
-4. During restore, reject unsafe paths, duplicate members, unsupported entry types, checksum mismatches, and unlisted entries.
-5. Restore into a private staging directory, then rename it into a new destination only after successful verification and copying.
+1. Traverse regular files and directories without following symlinks (`os.fwalk` + `O_NOFOLLOW` where supported); skip symlinks with a warning and reject non-regular files (such as FIFOs or sockets).
+2. Write a gzip-compressed tar archive and a JSON manifest (`version: 1`) recording file sizes and SHA-256 checksums, rejecting files modified while being read.
+3. Verify the completed temporary archive before durably publishing it with `fsync`, `os.link`, and directory `fsync`.
+4. During `verify`, `list`, and `restore`, reject unsafe paths (including traversal, backslashes, and null bytes), duplicate members, unsupported entry types, invalid sizes, conflicting file/directory hierarchies, checksum mismatches, and unlisted entries.
+5. Restore into a private `0o700` staging directory while re-hashing extracted payloads, then atomically rename into the new target directory only after full verification and copy completion.
 
-Backups use a timestamp plus random suffix. A failed backup removes its temporary archive and exits nonzero; a failed restore removes its staging directory. SHA-256 detects accidental corruption; it does **not** authenticate an archive against a malicious author who can also change the manifest.
+Backups use a UTC timestamp plus random suffix (`backup-YYYYMMDDTHHMMSSZ-<hex>.tar.gz`). A failed or interrupted (`SIGINT`/`SIGTERM`) backup removes its temporary archive; a failed or interrupted restore removes its staging directory. SHA-256 detects accidental corruption; it does **not** authenticate an archive against a malicious author who can also rewrite the manifest.
 
 ## Inspect an archive safely
 
-Use `python3 backup.py list ARCHIVE.tar.gz` to see verified file paths, sizes and directory names as JSON without extracting anything. The command checks the SHA-256 manifest and configured size limit before printing contents, and refuses corrupted archives. It does not expose file content.
+Use `python3 backup.py list ARCHIVE.tar.gz` to print verified file paths, sizes, and directory names as JSON without extracting anything. The command verifies the SHA-256 manifest and configured size limit before printing contents and refuses corrupted or malformed archives.
 
-## Logs and limits
+## CLI options, logs, and limits
 
 ```bash
 python3 backup.py --log-file backup.log create ~/Documents ~/Backups
+python3 backup.py create ~/Documents ~/Backups --max-gib 20
 python3 backup.py verify ARCHIVE.tar.gz --max-gib 20
+python3 backup.py list ARCHIVE.tar.gz --max-gib 20
 python3 backup.py restore ARCHIVE.tar.gz ~/RecoveredDocuments --max-gib 20
 ```
 
-The default uncompressed limit is 10 GiB across archive entries, including the manifest. Creation verifies against that default, so create is limited to 10 GiB. Verify/restore allow an explicit higher limit. Archives also have a 100,000-entry limit and a 16 MiB manifest limit. These are guardrails, not a complete hostile-archive sandbox.
-
-The CLI uses a private umask. Restored files use mode `0600` and directories `0700`; ownership, executable bits, original permissions, timestamps, extended attributes, ACLs, device nodes, and symlinks are not preserved. Back up ordinary static document trees rather than a whole operating system. No encryption, automatic deletion, retention, upload, or offsite replication is implemented. Keep archives on a trusted filesystem and use a different device for real disaster recovery.
-
-This is not a filesystem snapshot. Concurrent edits may cause a backup failure and changes between different files are not transactionally consistent. Stop writers before backing up important data. Use database-native dump/snapshot tools for databases. Source/backup/restore parent directories must be controlled by your user; this tool is not hardened for concurrent filesystem manipulation by another local user.
+- **Default limits:** `10` GiB uncompressed payload across archive entries (including `manifest.json`), `100,000` entries, and `16` MiB manifest size. `create`, `verify`, `list`, and `restore` all accept a positive finite `--max-gib` override. These are resource guardrails, not a sandbox against arbitrary hostile archives.
+- **Permissions and metadata:** The CLI sets `umask 0o077`. Restored files always use mode `0o600` and directories use `0o700`; `--log-file` rejects symlink targets and creates new log files with `0o600`. Ownership, executable bits, original permissions, timestamps, extended attributes, ACLs, device nodes, and symlinks are not preserved.
+- **Exit codes:** `0` on success, `1` on operational or verification failure, `2` on invalid CLI arguments, `130` on `SIGINT`, and `143` on `SIGTERM`.
+- **Operational scope:** Back up ordinary static document trees rather than a whole operating system. No encryption, automatic deletion, retention, upload, or offsite replication is implemented. Keep archives on a trusted filesystem and use a separate device for disaster recovery.
+- **Consistency scope:** This is not a filesystem snapshot. Concurrent edits cause backup failure, and different files are not transactionally consistent with each other. Stop writers before backing up critical data and use database-native dump/snapshot tools for databases.
 
 ## Optional daily user timer
 
-Review and edit `systemd/portfolio-backup.service`, especially its paths. The example expects the project at `~/backup-restore-toolkit`, with `~/Documents` as source and `~/Backups` as destination. The timer runs around 19:00 in the host's local timezone, with up to 10 minutes of jitter.
+Review `systemd/portfolio-backup.service` and adjust paths if needed. The example expects the repository at `~/backup-restore-toolkit`, `~/Documents` as source, and `~/Backups` as destination. Ensure the destination directory exists beforehand because `ProtectSystem=strict` pairs with `ReadWritePaths=%h/Backups`:
 
 ```bash
-mkdir -p ~/.config/systemd/user
+mkdir -p ~/.config/systemd/user ~/Backups
 cp systemd/portfolio-backup.* ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now portfolio-backup.timer
@@ -74,19 +91,38 @@ systemctl --user list-timers portfolio-backup.timer
 journalctl --user -u portfolio-backup.service
 ```
 
-This does not install or start a timer automatically. User timers require a running user service manager; without lingering, they may not run while you are logged out. A missed persistent timer can run on next activation. Disable it with `systemctl --user disable --now portfolio-backup.timer`. Avoid overlapping manual/scheduled backups of the same live source.
+The timer runs around `19:00` in the host's local timezone with up to 10 minutes of randomized jitter and `Persistent=true`. Disable it with `systemctl --user disable --now portfolio-backup.timer`.
 
-## Validation
+Note: `systemd/portfolio-backup.service` applies `NoNewPrivileges=yes`, `PrivateTmp=yes`, `PrivateDevices=yes`, `ProtectSystem=strict`, `ReadWritePaths=%h/Backups`, kernel/cgroup/clock/hostname protections, `RestrictNamespaces=yes`, `RestrictAddressFamilies=AF_UNIX`, `LockPersonality=yes`, `MemoryDenyWriteExecute=yes`, `SystemCallArchitectures=native`, and an empty `CapabilityBoundingSet=`. In per-user `systemd --user` managers, `ProtectSystem=strict` and `PrivateTmp=yes` implicitly enable `PrivateUsers=yes` and require kernel/AppArmor support for unprivileged user namespaces. User timers also require an active user service manager (or lingering enabled if running while logged out).
+
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the archive format, manifest v1 schema, atomic create/restore lifecycles, and threat model, and [CHANGELOG.md](CHANGELOG.md) for release history.
+
+## Validation and backup verification
+
+Run the local verification suite:
 
 ```bash
-python3 -m unittest discover -s tests -v
+ruff check .
+bandit -r backup.py tests
+python3 -m compileall -q backup.py tests
+python3 -W error::ResourceWarning -m unittest discover -s tests -v
+systemd-analyze verify systemd/portfolio-backup.service systemd/portfolio-backup.timer
 ```
 
-Eight tests cover binary/text/empty-directory recovery, overwrite protection, recursive backup prevention, symlink skipping, corrupted data rejection, path traversal rejection, and archive expansion limits. The systemd timer remains untested on a real systemd user manager.
+Sixteen unit tests in `tests/test_backup.py` verify round-trip recovery (including empty files/dirs and Unicode paths), `0o600`/`0o700` permission enforcement under permissive umasks, overwrite/recursion/broken-symlink refusal, file/directory/broken symlink skipping, non-regular file rejection, checksum corruption and mid-restore tampering rejection, truncated gzip handling, tar-slip/path-traversal and special-entry rejection, malformed manifest and hierarchy-conflict checks, size/entry bounds, mid-backup mutation detection, CLI end-to-end exit codes and `--log-file` safety, and `SIGINT`/`SIGTERM` cleanup.
+
+To verify real backup recoverability periodically on a host:
+
+1. Run `python3 backup.py list <archive>` and `python3 backup.py verify <archive>`.
+2. Periodically restore into a scratch directory and compare critical files (`diff -r` or checksum spot-check), then remove the scratch directory.
+
+Live systemd timer execution remains untested on a real systemd user manager in CI.
 
 ## What this demonstrates
 
-Recovery-oriented operations, content verification, structured archive validation, conservative filesystem writes, exit codes and logs, and systemd scheduling configuration. It is a portfolio tool, not a replacement for mature production backup software.
+Recovery-oriented engineering, structured SHA-256 archive verification, TOCTOU-resistant file traversal, atomic filesystem writes, signal-safe cleanup, clean CLI exit codes/logging, and systemd service sandboxing. It is a portfolio tool, not a replacement for mature enterprise backup software.
 
 ## Commercial Licensing
 

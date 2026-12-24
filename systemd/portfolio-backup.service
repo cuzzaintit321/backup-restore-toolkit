@@ -1,10 +1,32 @@
 [Unit]
 Description=Verified local file backup
+Documentation=https://github.com/cuzzaintit321/backup-restore-toolkit
 
 [Service]
 Type=oneshot
 UMask=0077
-# Change these paths after copying the unit into ~/.config/systemd/user/.
+# Review paths after copying into ~/.config/systemd/user/ and create the destination
+# directory beforehand (for example: mkdir -p ~/Backups) so ReadWritePaths resolves.
+# Note: ProtectSystem=strict and PrivateTmp=yes in --user units implicitly enable
+# PrivateUsers=yes and require unprivileged user-namespace support.
 ExecStart=/usr/bin/python3 %h/backup-restore-toolkit/backup.py create %h/Documents %h/Backups
 Nice=10
-NoNewPrivileges=true
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ReadWritePaths=%h/Backups
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
