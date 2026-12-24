@@ -1,0 +1,19 @@
+[project]
+name = "backup-restore-toolkit"
+version = "1.1.0"
+description = "Verified local file backup and restore CLI with SHA-256 manifests and systemd scheduling"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
+ignore = []
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
